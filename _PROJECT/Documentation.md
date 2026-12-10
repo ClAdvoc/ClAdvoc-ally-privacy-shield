@@ -5,6 +5,35 @@ Replaces separate CHANGE_LOG / DECISIONS / BLOCKERS files.
 
 ---
 
+## 2026-12-10 (later 9) — M9: Layer 2c ONNX NER wired (owner gate #1 DONE)
+
+**Model:** dslim/bert-base-NER, license **MIT** (permissive); shipped as the quantized ONNX port
+`Xenova/bert-base-NER` (`model_quantized.onnx` 108.9 MB, valid ONNX ir_version 6, + tokenizer.json /
+config.json / tokenizer_config.json / vocab.txt). Owner downloaded the assets in Chrome after the Mac
+Remote Control route stalled 4h (session connected but zero execution across Mac sleeps/restart); that
+RC session was stopped. HuggingFace was then allow-listed in the Default cloud env, so the wiring + a
+reproducible fetch script run in-cloud.
+
+**Wiring:** `shield/ner.py` `OnnxNameDetector` behind the existing Detector interface
+(`scan(text, known) -> list[Span]`): onnxruntime + a fast tokenizer, char offsets into the ORIGINAL
+text via the tokenizer offset map, subword/adjacent-token merge, PER→PERSON and ORG→IDENTIFIER (LOC/MISC
+dropped), confidence threshold `APS_NER_THRESHOLD` default 0.90. Added as the 3rd layer of
+`CompositeDetector` default. **Fail-safe:** if model assets or libs are absent, or anything fails to
+load/infer, `scan()` returns [] — the gate never crashes and runs on layers 1/2a/2b unchanged.
+
+**Decisions / posture:**
+- NER libs (onnxruntime/tokenizers/numpy) kept OUT of core `requirements.txt` on purpose — the layer is
+  optional + fail-safe, so the preview installs lean and `check_runtime` is unaffected. `models/` is
+  gitignored (108 MB not committed); `scripts/fetch_ner_model.sh` fetches assets + optional libs.
+- Zero-false-positive posture held: the negative-control corpus tests still pass unchanged with NER active.
+
+**Verification:** full suite **214 passed** (209 prior + 5 new `tests/test_ner.py`, skip-if-absent),
+`http_smoke` PASS (still exactly 7 replacements on the fixture — no behavioral regression). MANIFEST.sha256
+regenerated (`shield/ner.py` added, changed files rehashed) and `verified_files()` passes (37 entries).
+Pushed on branch `claude/ner-onnx`; PR opened, NOT merged (awaiting review).
+
+---
+
 ## 2026-12-10 (later 8) — M8 in-page extension built; repo-create BLOCKED on owner
 
 **M8 DONE (extension/):** unsigned MV3 in-page capture for the Workforce edition. Fail-closed gate
