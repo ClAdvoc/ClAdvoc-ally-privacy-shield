@@ -1,0 +1,10 @@
+Policyholder: Jordan Example
+Property address: 123 Example Avenue
+Email: claimant@example.invalid
+Phone: 202-555-0147
+Claim number: CLM-FAKE-2026-000123
+Policy number: POL-FAKE-FL-000987
+Mortgage number: MTG-FAKE-000654
+Date of loss: August 12, 2026.
+Coverage limit: $250,000. Deductible: $2,500.
+Carrier alleges repeated seepage and leakage. Draft a request for reconsideration.

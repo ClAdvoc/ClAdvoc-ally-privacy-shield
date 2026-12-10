@@ -1,0 +1,41 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let token='', reviewId='', busy=false, generation=0;
+const ids=['source','identifiers','response','restored','candidate','outbound'];
+function status(id,msg='',bad=false){const el=$(id);el.textContent=msg;el.className='status'+(msg?(bad?' bad':' good'):'');}
+function selected(){return $('cases').value;}
+function allowed(){return !!(token&&selected()&&$('synthetic').checked&&!busy);}
+function buttons(){for(const id of ['prepare','restore'])$(id).disabled=!allowed();$('create').disabled=busy||!token||!$('synthetic').checked;$('delete').disabled=busy||!selected();$('simulate').disabled=!allowed()||!reviewId||!$('reviewed').checked;$('cases').disabled=busy;$('import').disabled=!allowed();}
+function resetReview(){reviewId='';$('reviewed').checked=false;$('reviewpanel').hidden=true;$('released').hidden=true;$('candidate').value='';$('outbound').value='';status('releasestatus');buttons();}
+function clearData(){generation++;for(const id of ids)$(id).value='';resetReview();status('preparestatus');status('restorestatus');}
+function logout(){token='';clearData();$('workspace').hidden=true;$('login').hidden=false;$('access').value='';$('synthetic').checked=false;$('cases').replaceChildren(new Option('Select a case',''));$('activity').replaceChildren();status('loginstatus');}
+async function request(path,method='GET',body){
+ const current=generation;const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),15000);
+ try{const opts={method,headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',signal:controller.signal};if(body!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}
+ const r=await fetch('/api/v1'+path,opts);const data=await r.json();if(current!==generation)throw Error('WORKSPACE_CHANGED');if(!r.ok){if(r.status===401)logout();throw Error(data.reasons?.join(', ')||data.detail||'REQUEST_FAILED');}return data;
+ }finally{clearTimeout(timer);}
+}
+const ack=()=>({synthetic_only:$('synthetic').checked});
+async function cases(prefer=selected()){
+ const list=await request('/cases');$('cases').replaceChildren(new Option('Select a case',''));for(const item of list){const opt=new Option('Case '+item.id.slice(0,8)+' · '+new Date(item.created_at*1000).toLocaleDateString(),item.id);opt.dataset.expiry=item.expires_at;$('cases').append(opt);}if(list.some(x=>x.id===prefer))$('cases').value=prefer;
+ updateCase();
+}
+function updateCase(){const opt=$('cases').selectedOptions[0];$('caseinfo').textContent=selected()?'Expires '+new Date(Number(opt.dataset.expiry)*1000).toLocaleString():'No case selected.';buttons();}
+async function activity(){const events=await request('/events');const panel=$('activity');panel.replaceChildren();for(const item of events.slice(0,8)){const row=document.createElement('div');row.className='event';const label=document.createElement('strong');label.textContent=item.event.replaceAll('_',' ')+' · '+item.count;const time=document.createElement('time');time.textContent=new Date(item.created_at*1000).toLocaleString();row.append(label,time);panel.append(row);}if(!events.length)panel.textContent='No activity yet.';}
+async function operation(fn,id){if(busy)return;busy=true;buttons();try{await fn();}catch(e){if(id)status(id,'Blocked or unavailable: '+e.message,true);}finally{busy=false;buttons();}}
+$('signin').addEventListener('click',()=>operation(async()=>{token=$('access').value.trim();const health=await request('/status');if(health.egress!=='disabled')throw Error('UNEXPECTED_MODE');await cases('');await activity();$('access').value='';$('login').hidden=true;$('workspace').hidden=false;status('loginstatus');},'loginstatus'));
+$('signout').addEventListener('click',logout);
+$('synthetic').addEventListener('change',()=>{if(!$('synthetic').checked)resetReview();buttons();});
+$('cases').addEventListener('change',()=>{clearData();updateCase();});
+$('create').addEventListener('click',()=>operation(async()=>{const result=await request('/cases','POST',ack());clearData();await cases(result.id);await activity();},'preparestatus'));
+$('delete').addEventListener('click',()=>{if(!selected()||!confirm('Delete this test case and its local identity mappings?'))return;operation(async()=>{await request('/cases/'+selected(),'DELETE');clearData();await cases('');await activity();},'preparestatus');});
+for(const id of ['source','identifiers','provider'])$(id).addEventListener('input',resetReview);
+$('example').addEventListener('click',()=>{resetReview();$('source').value='Policyholder: Jordan Example\nProperty address: 123 Example Avenue\nEmail: claimant@example.invalid\nPhone: 202-555-0147\nClaim number: CLM-FAKE-2026-000123\nPolicy number: POL-FAKE-FL-000987\nMortgage number: MTG-FAKE-000654\nDate of loss: August 12, 2026.\nCoverage limit: $250,000. Deductible: $2,500.\nCarrier alleges repeated seepage and leakage. Draft a request for reconsideration.';$('identifiers').value='PERSON|Jordan Example\nADDRESS|123 Example Avenue';});
+$('import').addEventListener('change',()=>{const file=$('import').files[0];$('import').value='';if(!file||!allowed())return;operation(async()=>{resetReview();$('source').value='';status('preparestatus');const gen=generation;const cid=selected();const kind=file.name.split('.').pop().toLowerCase();if(!['txt','pdf','docx','xlsx'].includes(kind)||file.size>600000||!file.size)throw Error('Unsupported type or file size');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));if(gen!==generation||cid!==selected()||!$('synthetic').checked)throw Error('Workspace changed');const result=await request('/cases/'+cid+'/import-document','POST',{...ack(),kind,encoded:btoa(binary)});if(gen!==generation||cid!==selected()||!$('synthetic').checked||$('source').value!=='')throw Error('Workspace changed; import again');$('source').value=result.text;status('preparestatus','Local text extracted. Compare every line with original before preparing. No external upload.');await activity();},'preparestatus');});
+function declared(){return $('identifiers').value.split(/\r?\n/).filter(x=>x.trim()).map(line=>{const at=line.indexOf('|');if(at<1)throw Error('Identifier must use TYPE|value');return {kind:line.slice(0,at).trim(),value:line.slice(at+1).trim()};});}
+$('prepare').addEventListener('click',()=>operation(async()=>{resetReview();status('preparestatus');const before=[$('source').value,$('identifiers').value,$('provider').value];try{const data=await request('/cases/'+selected()+'/prepare','POST',{...ack(),text:before[0],identifiers:declared(),provider:before[2]});if(!before.every((v,i)=>v===$(['source','identifiers','provider'][i]).value)||!$('synthetic').checked)throw Error('Input changed during preparation. Prepare again.');reviewId=data.review_id;$('candidate').value=data.candidate;$('findings').textContent=Object.entries(data.counts).map(([k,v])=>k+': '+v).join(' · ')||'No baseline matches found. Review is still mandatory.';$('reviewpanel').hidden=false;status('preparestatus','Candidate prepared. Mandatory review required.');}finally{await activity();}},'preparestatus'));
+$('reviewed').addEventListener('change',buttons);
+$('simulate').addEventListener('click',()=>operation(async()=>{const rid=reviewId;const data=await request('/cases/'+selected()+'/reviews/'+rid+'/simulate','POST',{...ack(),reviewed:$('reviewed').checked});if(reviewId!==rid||!$('synthetic').checked)throw Error('Review changed');$('outbound').value=data.outbound_payload;$('released').hidden=false;reviewId='';$('reviewed').checked=false;status('releasestatus','Simulated successfully. Zero external requests.');await activity();},'releasestatus'));
+$('toresponse').addEventListener('click',()=>{$('response').value=$('outbound').value;});
+$('restore').addEventListener('click',()=>operation(async()=>{$('restored').value='';status('restorestatus');const data=await request('/cases/'+selected()+'/restore','POST',{...ack(),text:$('response').value});$('restored').value=data.restored;status('restorestatus','Restored locally. Never paste restored data into an external AI.');await activity();},'restorestatus'));
+buttons();

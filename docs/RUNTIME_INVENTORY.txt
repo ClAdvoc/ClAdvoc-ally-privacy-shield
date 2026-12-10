@@ -1,0 +1,24 @@
+Observed runtime dependency closure in development environment; not a hash lock or security approval.
+Python 3.13.5
+Linux-6.18.64-x86_64-with-glibc2.41
+
+annotated-doc==0.0.4
+annotated-types==0.8.0
+anyio==4.13.0
+cffi==2.0.0
+click==8.1.8
+cryptography==46.0.4
+fastapi==0.128.2
+h11==0.16.0
+idna==3.17
+pycparser==3.0
+pydantic==2.13.5
+pydantic-core==2.46.5
+starlette==0.50.0
+typing-extensions==4.16.0
+typing-inspection==0.4.4
+uvicorn==0.48.0
+
+Additional observed direct dependencies in v0.2.0 (not security-cleared):
+pypdf==5.9.0
+defusedxml==0.7.1

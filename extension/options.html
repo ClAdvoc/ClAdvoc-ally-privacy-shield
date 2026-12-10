@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Ally Privacy Shield — settings</title>
+<style>body{font:14px system-ui;max-width:520px;margin:40px auto;padding:0 16px;color:#111}
+label{display:block;margin:12px 0 4px;font-weight:600}input{width:100%;padding:8px;box-sizing:border-box}
+button{margin-top:16px;padding:8px 16px}.note{color:#555;font-size:12px;margin-top:8px}</style></head>
+<body>
+<h2>Ally Privacy Shield</h2>
+<p>SYNTHETIC-ONLY preview. Masks text through your local boundary before it reaches an AI provider.</p>
+<label>Local boundary URL</label>
+<input id="base" value="http://127.0.0.1:8765">
+<label>Local access token (from <code>shield add-user</code>)</label>
+<input id="token" type="password" placeholder="paste local token">
+<label>Provider label</label>
+<input id="provider" value="ChatGPT">
+<button id="save">Save</button>
+<p class="note">Stored only in this browser profile (chrome.storage.local). Never sent to any AI provider.</p>
+<p id="status" class="note"></p>
+<script src="options.js"></script>
+</body>
+</html>

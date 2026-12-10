@@ -1,0 +1,27 @@
+{
+  "_README": "Chrome Enterprise managed-policy TEMPLATE for Ally Privacy Shield Workforce. Synthetic-only until the owner clears the production gate. Applying any of this to a live Chrome Enterprise / Google Workspace OU is an owner gate (company-wide config change). The in-page capture extension is not yet built; the ExtensionInstallForcelist / ExtensionSettings entries use the placeholder PENDING_EXTENSION_ID and MUST NOT be applied until a real signed extension ID exists. The browser-hardening keys below are safe, reversible per-OU settings that support the local-boundary model and weaken no security control.",
+
+  "_editions": "Workforce. Pairs with deploy/workforce/GOOGLE_ADMIN_RUNBOOK.md.",
+
+  "ExtensionInstallForcelist": [
+    "PENDING_EXTENSION_ID;https://clients2.google.com/service/update2/crx"
+  ],
+
+  "ExtensionSettings": {
+    "PENDING_EXTENSION_ID": {
+      "installation_mode": "force_installed",
+      "toolbar_pin": "force_pinned",
+      "_note": "Routes composed text through the local boundary at http://127.0.0.1:8765 before any provider submission. No send-as-is, no user disable. Replace PENDING_EXTENSION_ID only with a signed, reviewed extension ID (owner gate)."
+    }
+  },
+
+  "URLAllowlist": [
+    "http://127.0.0.1:8765"
+  ],
+
+  "DeveloperToolsAvailability": 2,
+  "IncognitoModeAvailability": 1,
+  "BrowserGuestModeEnabled": false,
+  "SyncDisabled": true,
+  "_hardening_note": "DeveloperToolsAvailability=2 disallows dev tools on force-installed extensions; IncognitoModeAvailability=1 disables incognito (prevents an unmanaged capture bypass); guest mode and profile sync off. All reversible per-OU. None intercept TLS, install a root CA, or disable AV/Gatekeeper."
+}
