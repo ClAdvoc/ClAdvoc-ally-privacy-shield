@@ -8,9 +8,9 @@ Layer 2b: HeuristicNameDetector — a conservative, offline, $0 safety net for U
           person/organization names (TitleCase runs + role-anchored captures). Fail-closed
           posture: the egress gate blocks on low confidence, so a miss here does not silently
           leak — it either is caught by declared-identity masking or blocks at review.
-Layer 2c (PENDING, network-gated): an ONNX NER model (Kiji / OpenAI Privacy Filter, both
-          Apache-2.0) behind this same interface for obfuscated / multilingual / novel names.
-          Blocked only by model-asset fetch (huggingface.co egress) — see Documentation.md.
+Layer 2c: OnnxNameDetector — dslim/bert-base-NER (MIT) as a quantized ONNX model, behind this
+          same interface, for novel / obfuscated / out-of-anchor person & org names. Fail-safe:
+          disabled (returns []) when the model assets are absent; see shield/ner.py.
 
 CompositeDetector merges all active layers' spans; policy.sanitize() does the union + residual
 re-scan + fail-closed enforcement unchanged.
@@ -18,6 +18,7 @@ re-scan + fail-closed enforcement unchanged.
 from __future__ import annotations
 import re
 from .policy import RulesDetector, Span
+from .ner import OnnxNameDetector
 
 # Role/context anchors that strongly precede a person or org name in claim text.
 _ANCHOR = re.compile(
@@ -68,7 +69,7 @@ class HeuristicNameDetector:
 
 class CompositeDetector:
     def __init__(self, layers=None):
-        self.layers = layers if layers is not None else [RulesDetector(), HeuristicNameDetector()]
+        self.layers = layers if layers is not None else [RulesDetector(), HeuristicNameDetector(), OnnxNameDetector()]
     def scan(self, text, known):
         out = []
         for d in self.layers:
