@@ -246,8 +246,13 @@ def worker(kind):
     if sys.platform!='win32':
         import resource
         resource.setrlimit(resource.RLIMIT_CPU,(6,7))
-        # RLIMIT_AS is not reliable on every macOS release; fail closed if unavailable.
-        resource.setrlimit(resource.RLIMIT_AS,(1024*1024*1024,1024*1024*1024))
+        # RLIMIT_AS is a reliable address-space bound on Linux (the prod/cloud target) but is
+        # unusable on macOS: CPython reserves a large virtual address space at startup, so a 1 GiB
+        # cap makes the interpreter unable to allocate and the worker dies before parsing. On macOS
+        # the parser stays bounded by RLIMIT_CPU (6s), the 12s subprocess timeout, RLIMIT_FSIZE 0,
+        # and MAX_FILE. Keep the hard memory cap where it works.
+        if sys.platform=='linux':
+            resource.setrlimit(resource.RLIMIT_AS,(1024*1024*1024,1024*1024*1024))
         resource.setrlimit(resource.RLIMIT_CORE,(0,0))
         resource.setrlimit(resource.RLIMIT_FSIZE,(0,0))
     data=sys.stdin.buffer.read(MAX_FILE+1)
