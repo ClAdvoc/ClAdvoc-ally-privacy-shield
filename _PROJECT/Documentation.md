@@ -5,6 +5,28 @@ Replaces separate CHANGE_LOG / DECISIONS / BLOCKERS files.
 
 ---
 
+## 2026-12-17 ~22:20 — Mobile (iOS) Option A BUILT + tested (owner chose A)
+
+John chose Option A on the card. Built the $0 stock-iOS path: an iOS Shortcut mask/restore pair
+driving the EXISTING engine (no 2nd detector). Full scoping/decision: _PROJECT/MOBILE_APP_SCOPING.md.
+- shield/api.py: new POST /api/v1/mobile/mask — one round trip = create case + prepare + release
+  (the user reading the masked text before pasting IS the review, as on desktop). Reuses sanitize +
+  store.mapping. Fail-closed: Blocked/any error returns no raw text and persists no case (tx rolls
+  back). Optional identifiers[] for declared names/addresses.
+- shield/__main__.py: serve --host (default 127.0.0.1) so the boundary can bind the Mac's Tailscale
+  IP for the phone. Boundary STILL requires Host 127.0.0.1:8765 + Bearer -> Tailscale bind exposes
+  it to the owner's own devices only. Never 0.0.0.0.
+- mobile/README.md: the two Shortcut recipes (Mask / Restore), exact HTTP calls, Tailscale/LAN
+  reachability, auth, honest limits (assistive 2-step, not transparent; relay must be up).
+- tests/test_mobile_mask.py (4): mask<->restore round trip (raw PII never in payload, restores
+  exactly), declared-identity masking, fail-closed on block (no case persisted), ack+auth required.
+  Reuses test_workbench env fixture.
+- MANIFEST.sha256 regenerated for the 2 changed source files.
+Tests: 214 passed, 4 skipped (full suite, cloud venv). No on-device pinning probe needed (Option A
+never intercepts the app). Final Shortcut install + round-trip is the only on-device step.
+
+---
+
 ## 2026-12-10 (later 9) — M9: Layer 2c ONNX NER wired (owner gate #1 DONE)
 
 **Model:** dslim/bert-base-NER, license **MIT** (permissive); shipped as the quantized ONNX port
