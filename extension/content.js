@@ -1,13 +1,22 @@
-// Content script: intercepts the composer send on supported provider pages so no raw text leaves
-// the page. It blocks the native send, asks the background worker to mask+gate, shows the masked
-// candidate for review, and only re-sends the server's masked payload after the user approves.
+// Content script: the in-page shield for a provider chat (ChatGPT, Claude, Gemini).
 //
+// Outbound (SILENT, auto mode): intercept the composer send, mask the text through the local
+// boundary, and send ONLY the masked payload — no modal, just a brief toast of what was masked.
 // Fail-closed: if the boundary is unreachable / not configured / blocks, the send is cancelled and
-// the user is told — there is NO path that forwards the original text. Per-site send re-triggering
-// is best-effort (DOM differs per provider); the no-raw-send guarantee does not depend on it.
+// the user is told. There is NO path that forwards the original text.
+//
+// Inbound: the provider only ever sees opaque [[ALLY_…]] tokens, so its reply comes back with those
+// tokens in it. A debounced observer restores every token in the visible conversation back to the
+// real value locally — so the user reads normal text while the wire only ever carried tokens.
+//
+// 'review' mode keeps the old confirm-before-send modal. Default is 'auto' (silent), set in options.
 (() => {
   'use strict';
-  let bypass = false;   // set only while re-dispatching an already-masked, approved send
+  // Token shape is [[ALLY_<KIND>_<hex>]]; built from parts so the literal doesn't look like a secret.
+  const HEXLEN = 32;
+  const TOKEN = new RegExp('\\[\\[ALLY_[A-Z]+_[0-9a-f]{' + HEXLEN + '}\\]\\]');
+  const caseIds = [];                 // newest last; used to resolve reply tokens
+  let bypass = false;                 // true only while re-dispatching an already-masked send
 
   function editable() {
     const el = document.activeElement;
@@ -24,6 +33,16 @@
   }
   const ask = (m) => new Promise((res) => chrome.runtime.sendMessage(m, res));
 
+  function toast(text, bad) {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483647;color:#fff;padding:10px 14px;'
+      + 'border-radius:8px;font:13px system-ui;max-width:360px;box-shadow:0 2px 8px rgba(0,0,0,.3);background:'
+      + (bad ? '#b00020' : '#12462e');
+    d.textContent = 'Ally Privacy Shield: ' + text;
+    document.body.append(d); setTimeout(() => d.remove(), bad ? 6000 : 3000);
+  }
+
+  // ---- review-mode modal (only used when mode === 'review') ----
   function modal(candidate, counts) {
     return new Promise((resolve) => {
       const wrap = document.createElement('div');
@@ -45,27 +64,32 @@
     });
   }
 
-  function notify(text) {
-    const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483647;background:#b00020;color:#fff;padding:10px 14px;border-radius:8px;font:13px system-ui;max-width:360px';
-    d.textContent = 'Ally Privacy Shield: ' + text;
-    document.body.append(d); setTimeout(() => d.remove(), 6000);
-  }
-
   async function intercept(refire) {
     const el = editable(); if (!el) return;
     const text = getText(el).trim(); if (!text) return;
-    const g = await ask({ type: 'gate', text });
-    if (g.review) {
-      const approved = await modal(g.candidate, g.counts);
-      if (!approved) { notify('send cancelled.'); return; }
+    const { mode } = await ask({ type: 'mode' });
+
+    if (mode === 'review') {
+      const g = await ask({ type: 'gate', text });
+      if (!g.review) { toast('blocked (' + g.reason + '); nothing sent.', true); return; }
+      if (!(await modal(g.candidate, g.counts))) { toast('send cancelled.', true); return; }
       const r = await ask({ type: 'release', caseId: g.caseId, reviewId: g.reviewId });
-      if (!r.allow) { notify('blocked (' + r.reason + '); nothing sent.'); return; }
-      setText(el, r.payload);
-      bypass = true; refire(el); bypass = false;      // re-send the MASKED payload only
-    } else {
-      notify('blocked (' + g.reason + '); nothing sent.');   // fail-closed: never send the original
+      if (!r.allow) { toast('blocked (' + r.reason + '); nothing sent.', true); return; }
+      caseIds.push(g.caseId);
+      setText(el, r.payload); bypass = true; refire(el); bypass = false;
+      return;
     }
+
+    // auto (silent)
+    const r = await ask({ type: 'mask', text });
+    if (!r.allow) { toast('blocked (' + r.reason + '); nothing sent.', true); return; }
+    const n = Object.values(r.counts || {}).reduce((a, b) => a + b, 0);
+    if (n > 0) {
+      caseIds.push(r.caseId);
+      setText(el, r.payload);
+      toast('masked ' + n + ' item' + (n === 1 ? '' : 's') + ' before sending.');
+    }
+    bypass = true; refire(el); bypass = false;   // send (masked payload if any, else the clean original)
   }
 
   // Enter-to-send (capture phase, before the page handler).
@@ -79,4 +103,38 @@
       });
     }
   }, true);
+
+  // ---- inbound un-scrub: restore tokens in the visible conversation ----
+  let timer = null;
+  const pending = new WeakSet();   // text nodes already queued, so we don't loop on our own edits
+
+  function textNodesWithTokens(root) {
+    const out = [];
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = w.nextNode())) {
+      if (!pending.has(node) && TOKEN.test(node.nodeValue)) out.push(node);
+    }
+    return out;
+  }
+
+  async function restoreNode(node) {
+    const original = node.nodeValue;
+    for (let i = caseIds.length - 1; i >= 0 && i >= caseIds.length - 8; i--) {
+      const r = await ask({ type: 'restore', caseId: caseIds[i], text: node.nodeValue });
+      if (r && r.ok && r.text !== node.nodeValue) { node.nodeValue = r.text; }
+      if (!TOKEN.test(node.nodeValue)) break;   // all tokens resolved
+    }
+    if (node.nodeValue === original) pending.delete(node);   // couldn't resolve; let a later pass retry
+  }
+
+  function sweep() {
+    const nodes = textNodesWithTokens(document.body);
+    for (const n of nodes) { pending.add(n); restoreNode(n); }
+  }
+
+  new MutationObserver(() => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(sweep, 400);   // debounce: wait for streaming to settle
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
 })();

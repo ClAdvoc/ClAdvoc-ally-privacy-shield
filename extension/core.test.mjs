@@ -2,7 +2,7 @@
 // No framework (ponytail). Each case drives gate()/release() with a stub fetch and asserts that
 // ONLY the happy path yields allow:true / a payload; every failure yields allow:false.
 import assert from 'node:assert';
-import { gate, release } from './core.js';
+import { gate, release, autoMask, restore } from './core.js';
 
 const BASE = 'http://127.0.0.1:8765', TOK = 'test-token';
 const resp = (status, body) => Promise.resolve({ status, json: () => Promise.resolve(body) });
@@ -55,6 +55,39 @@ async function main() {
   const noPay = await release(stub([['/simulate', resp(200, { network_request: false })]]), { base: BASE, token: TOK, caseId: 'c', reviewId: 'r' });
   assert.equal(noPay.allow, false); assert.equal(noPay.reason, 'no_payload');
 
-  console.log('OK: fail-closed gate core — happy path sends masked payload; all 6 failure modes block');
+  // --- autoMask (silent): prepare + release in one; still fail-closed ---
+  const autoOk = stub([
+    ['/prepare', resp(200, { candidate: 'Insured [[ALLY_PERSON_x]] filed', review_id: 'r1', state: 'review_required', counts: { PERSON: 1 } })],
+    ['/simulate', resp(200, { outbound_payload: 'Insured [[ALLY_PERSON_x]] filed', network_request: false })],
+    ['/cases', resp(201, { id: 'c1' })],
+  ]);
+  const am = await autoMask(autoOk, { base: BASE, token: TOK, text: 'Insured Jane Doe filed' });
+  assert.equal(am.allow, true, 'autoMask happy path allows');
+  assert.ok(am.payload && !am.payload.includes('Jane Doe'), 'autoMask payload is masked');
+  assert.equal(am.caseId, 'c1'); assert.deepEqual(am.counts, { PERSON: 1 });
+
+  // autoMask where the server blocks at prepare → no send.
+  const amBlk = await autoMask(stub([['/prepare', resp(422, {})], ['/cases', resp(201, { id: 'c' })]]),
+    { base: BASE, token: TOK, text: 'SSN 123-45-6789' });
+  assert.equal(amBlk.allow, false, 'autoMask fail-closed on 422');
+
+  // autoMask where release yields no payload → no send (never forwards raw text).
+  const amNoPay = await autoMask(stub([
+    ['/prepare', resp(200, { candidate: 'x [[ALLY_PERSON_x]]', review_id: 'r', state: 'review_required', counts: {} })],
+    ['/simulate', resp(200, { network_request: false })],
+    ['/cases', resp(201, { id: 'c' })],
+  ]), { base: BASE, token: TOK, text: 'x' });
+  assert.equal(amNoPay.allow, false, 'autoMask fail-closed when release has no payload');
+
+  // --- restore (inbound un-scrub) ---
+  const rs = await restore(stub([['/restore', resp(200, { restored: 'Dear Jane Doe', local_only: true })]]),
+    { base: BASE, token: TOK, caseId: 'c1', text: 'Dear [[ALLY_PERSON_x]]' });
+  assert.equal(rs.ok, true); assert.equal(rs.text, 'Dear Jane Doe');
+
+  // restore boundary down → not ok (caller leaves tokens in place, never invents values).
+  const rsDown = await restore(() => Promise.reject(new Error('x')), { base: BASE, token: TOK, caseId: 'c', text: 't' });
+  assert.equal(rsDown.ok, false); assert.equal(rsDown.reason, 'boundary_unreachable');
+
+  console.log('OK: fail-closed gate core — happy path sends masked payload; all failure modes block; autoMask + restore verified');
 }
 main().catch((e) => { console.error('FAIL', e); process.exit(1); });
