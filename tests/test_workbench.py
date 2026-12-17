@@ -142,6 +142,7 @@ def test_http_boundary(env):
     assert c.get('/api/v1/status').status_code==401
     assert c.get('/api/v1/status',headers={**h,'Host':'evil.example'}).status_code==403
     assert c.get('/api/v1/status',headers={**h,'Origin':'https://evil.example'}).status_code==403
+    assert c.get('/api/v1/status',headers={**h,'Origin':'chrome-extension://abcdefghijklmnopabcdefghijklmnop'}).status_code==200  # extension client admitted; auth still required
     assert c.post('/api/v1/cases',headers=h,files={'file':('claim.pdf',b'raw data')}).status_code==415
     assert c.post('/api/v1/cases',headers={**h,'Content-Type':'application/json','Content-Encoding':'gzip'},content=b'{}').status_code==415
     assert c.post('/api/v1/cases',headers={**h,'Content-Type':'application/json'},content=b'{"synthetic_only":true,"synthetic_only":false}').status_code==400
