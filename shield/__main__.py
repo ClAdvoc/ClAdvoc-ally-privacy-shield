@@ -11,6 +11,10 @@ def main():
     sub.add_parser('init'); sub.add_parser('add-user'); sub.add_parser('purge-expired')
     r=sub.add_parser('revoke'); r.add_argument('user_id')
     s=sub.add_parser('serve'); s.add_argument('--port',type=int,default=8765)
+    # ponytail: default loopback-only. Pass the device's Tailscale IP (100.x) to reach it from a
+    # phone; never 0.0.0.0 on an untrusted LAN. The boundary still requires Host 127.0.0.1:<port> +
+    # a Bearer token, so binding the Tailscale interface only exposes it to the owner's own devices.
+    s.add_argument('--host',default='127.0.0.1')
     a=p.parse_args(); store=Store(a.data_dir); store.initialize()
     if a.command=='init': print('Local vault initialized.')
     elif a.command=='add-user':
@@ -20,6 +24,6 @@ def main():
     elif a.command=='serve':
         import uvicorn
         from .api import create_app
-        store.purge(); uvicorn.run(create_app(a.data_dir,a.port),host='127.0.0.1',port=a.port,access_log=False,log_level='critical',proxy_headers=False,server_header=False,limit_concurrency=32,timeout_keep_alive=5)
+        store.purge(); uvicorn.run(create_app(a.data_dir,a.port),host=a.host,port=a.port,access_log=False,log_level='critical',proxy_headers=False,server_header=False,limit_concurrency=32,timeout_keep_alive=5)
 
 if __name__=='__main__': main()

@@ -33,6 +33,9 @@ class Release(Ack):
     reviewed: StrictBool
 class Restore(Ack):
     text: StrictStr=Field(min_length=1,max_length=MAX_TEXT)
+class MobileMask(Ack):
+    text: StrictStr=Field(min_length=1,max_length=MAX_TEXT)
+    identifiers: list[Identifier]=Field(default_factory=list,max_length=100)
 
 
 def error(code, status): return HTTPException(status_code=status,detail=code)
@@ -204,6 +207,29 @@ def create_app(root,port=8765,detector=None):
             except (Missing,Capacity): raise error('UNKNOWN_OR_FOREIGN_PLACEHOLDER',422) from None
             store.event(c,user,cid,'restored',len(TOKEN.findall(body.text)))
         return {'restored':restored,'local_only':True}
+
+    @app.post('/api/v1/mobile/mask')
+    def mobile_mask(body:MobileMask,user=Depends(owner)):
+        # One-call mask for the iOS Shortcut: create case + prepare + release in one round trip.
+        # The user reading the masked text before pasting IS the review step (as on desktop), so
+        # there is no separate review row. Reuses the SAME engine/sanitize — no second detector.
+        # Fail-closed: a block or any error returns no raw text and persists no case (tx rolls back).
+        require_ack(body)
+        try:
+            with store.tx() as c:
+                store.active(c,user)
+                c.execute('DELETE FROM cases WHERE owner_id=? AND expires_at<=?',(user,store.now()))
+                if c.execute('SELECT count(*) FROM cases WHERE owner_id=?',(user,)).fetchone()[0]>=50: raise Capacity()
+                cid=store.uid(); now=store.now(); expiry=now+7*86400
+                c.execute('INSERT INTO cases VALUES(?,?,?,?)',(cid,user,now,expiry)); store.event(c,user,cid,'case_created')
+                candidate,counts=sanitize(body.text,[(i.kind,i.value) for i in body.identifiers],detector,lambda k,v:store.mapping(c,user,cid,k,v))
+                store.event(c,user,cid,'prepared',sum(counts.values()))
+            return {'case_id':cid,'outbound_payload':candidate,'counts':counts,'expires_at':expiry,'network_request':False,'warning':'Synthetic only. Review the masked text before pasting; not certified safe.'}
+        except Blocked as exc:
+            with store.tx() as c: store.event(c,user,None,'blocked',len(exc.reasons))
+            return JSONResponse({'state':'blocked','reasons':exc.reasons},status_code=422)
+        except (Missing,Capacity): raise
+        except Exception: raise error('PROTECTION_UNAVAILABLE',503) from None
 
     @app.get('/api/v1/events')
     def events(user=Depends(owner)):
