@@ -22,6 +22,13 @@ MUST_MASK = [
     ("Mailing: 18 Birch Ct, Atlanta, GA 30301.", ["18 Birch Ct", "Atlanta, GA 30301"]),
     ("Claimant date of birth 04/12/1980 on file.", ["04/12/1980"]),
     ("Mortgage 553720011 held by the bank.", ["553720011"]),
+    ("the vehicle vin on record is 1HGCM82633A004352 here.", ["1HGCM82633A004352"]),
+    ("the employer tax id is 12-3456789 on file.", ["12-3456789"]),
+    ("the device signed in from 192.168.14.207 overnight.", ["192.168.14.207"]),
+    ("the mailing zone is 30301-1452 today.", ["30301-1452"]),
+    ("npn 18763522 on the policy.", ["18763522"]),
+    ("member id MBR-99812 on the plan.", ["MBR-99812"]),
+    ("agent license LIC-7741234 on record.", ["LIC-7741234"]),
 ]
 
 # (text, substrings that MUST survive — negative controls, no false positive)
@@ -32,6 +39,9 @@ MUST_KEEP = [
     ("We can go OR stay; either works.", ["go OR stay"]),
     ("Replacement cost value applies to this loss.", ["Replacement cost value"]),
     ("Deductible $4,222 under the homeowners policy.", ["Deductible $4,222"]),
+    ("a certificate of occupancy is on file for the property.", ["certificate of occupancy"]),
+    ("running version 2.5.1 of the estimate tool.", ["version 2.5.1"]),
+    ("the contractor is licensed and bonded in the state.", ["licensed and bonded"]),
 ]
 
 @pytest.mark.parametrize("text,subs", MUST_MASK, ids=[t[:24] for t,_ in MUST_MASK])

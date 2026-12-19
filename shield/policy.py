@@ -85,6 +85,22 @@ CITYSTATE = re.compile(
     r'|[ \t]+' + _STATE + r'\b(?=[.,;:)\]]|$|\n)'
     r')')
 
+# Overprotective-by-design extra identifiers (data stays local; a false mask only costs the AI a
+# little context, never data). Standalone shapes:
+EXTRA_REPLACE = [
+    ('IDENTIFIER', r'\b[A-HJ-NPR-Z0-9]{17}\b'),                                  # VIN (no I/O/Q)
+    ('IDENTIFIER', r'\b\d{2}-\d{7}\b'),                                          # EIN / TIN
+    ('IDENTIFIER', r'\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'),  # IPv4
+    ('ADDRESS',    r'\b\d{5}-\d{4}\b'),                                          # ZIP+4 (unambiguous)
+]
+# Keyword-anchored IDs common to insurance/public-adjusting (digit-guarded in scan so a bare word
+# like "certificate of occupancy" is not consumed):
+EXTRA_LABEL = [
+    ('IDENTIFIER', r'(?i)\b(?:npn|npi|producer(?:\s+license)?|agent\s+license|license|lic|'
+                   r'certificate|cert|member(?:\s+id)?|subscriber|group|parcel|apn|ein|tin|fein|'
+                   r'tax\s*id)\b[ \t]*(?:number|no\.?|#|id)?[ \t]*[:#=]?[ \t]*([A-Z0-9][A-Z0-9/_-]{3,79})'),
+]
+
 class RulesDetector:
     def scan(self, text, known):
         spans=[]
@@ -101,6 +117,15 @@ class RulesDetector:
         # City/State[/ZIP] locality not attached to a street number (blind-path coverage).
         for m in CITYSTATE.finditer(text):
             spans.append(Span(m.start(),m.end(),'ADDRESS'))
+        # Extra standalone identifiers (VIN, EIN/TIN, IPv4, ZIP+4).
+        for kind, pat in EXTRA_REPLACE:
+            spans.extend(Span(m.start(),m.end(),kind) for m in re.finditer(pat,text))
+        # Keyword-anchored IDs; require a digit in the captured value to avoid consuming prose.
+        for kind, pat in EXTRA_LABEL:
+            for m in re.finditer(pat,text):
+                if not any(c.isdigit() for c in m[1]): continue
+                end=m.start(1)+len(m[1].rstrip())
+                if end>m.start(1): spans.append(Span(m.start(1),end,kind))
         # Declared-identity masking (primary production path): match each known value
         # accent-insensitively and with flexible whitespace/separators between its tokens.
         folded=_fold(text)
