@@ -86,9 +86,12 @@
     const n = Object.values(r.counts || {}).reduce((a, b) => a + b, 0);
     if (n > 0) {
       caseIds.push(r.caseId);
-      setText(el, r.payload);
       toast('masked ' + n + ' item' + (n === 1 ? '' : 's') + ' before sending.');
     }
+    // Always re-set the composer (even with 0 PII, payload === the clean original). This fires the
+    // 'input' event the provider's editor needs to sync its own state; without it a no-PII Enter
+    // refires into a stale/empty editor and nothing sends. ponytail: one setText covers both cases.
+    setText(el, r.payload);
     bypass = true; refire(el); bypass = false;   // send (masked payload if any, else the clean original)
   }
 
