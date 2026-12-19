@@ -1,16 +1,16 @@
 {
-  "_README": "Chrome Enterprise managed-policy TEMPLATE for Ally Privacy Shield Workforce (Option A: self-contained extension, no local engine). SYNTHETIC-ONLY until the owner clears the production gate. Applying any of this to a live Chrome Enterprise / Google Workspace OU is an owner gate (company-wide config change). Replace UPDATES_HOST with the owner's static HTTPS host that serves ally-privacy-shield-updates.xml + the signed .crx (e.g. a GitHub Pages site or release asset; $0). The extension masks PII locally in the browser before any provider submission; it reaches no server, so there is no boundary URL to allowlist.",
+  "_README": "Chrome Enterprise managed-policy TEMPLATE for Ally Privacy Shield Workforce (Option A: self-contained extension, no local engine). SYNTHETIC-ONLY until the owner clears the production gate. Applying any of this to a live Chrome Enterprise / Google Workspace OU is an owner gate (company-wide config change). The URLs point at a Release on the owner's PUBLIC distribution repo (ClAdvoc/ally-shield-dist) — Chrome's force-install fetches the CRX + update XML anonymously, so they must be public ($0; source repo stays private). The extension masks PII locally in the browser before any provider submission; it reaches no server, so there is no boundary URL to allowlist.",
 
   "_editions": "Workforce. Pairs with deploy/workforce/GOOGLE_ADMIN_RUNBOOK.md. Extension ID is fixed by the committed public key in extension/manifest.json (signing key under deploy/workforce/extension-signing/; private key NOT committed).",
 
   "ExtensionInstallForcelist": [
-    "idhbaemgbapcapebnmemoaabcnhbooif;https://UPDATES_HOST/ally-privacy-shield-updates.xml"
+    "idhbaemgbapcapebnmemoaabcnhbooif;https://github.com/ClAdvoc/ally-shield-dist/releases/latest/download/ally-privacy-shield-updates.xml"
   ],
 
   "ExtensionSettings": {
     "idhbaemgbapcapebnmemoaabcnhbooif": {
       "installation_mode": "force_installed",
-      "update_url": "https://UPDATES_HOST/ally-privacy-shield-updates.xml",
+      "update_url": "https://github.com/ClAdvoc/ally-shield-dist/releases/latest/download/ally-privacy-shield-updates.xml",
       "toolbar_pin": "force_pinned",
       "_note": "force_installed => the user cannot remove or disable it (no send-as-is, no user-disable egress toggle). Masking is in-page and local; the extension makes no network requests."
     }
