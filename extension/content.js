@@ -92,11 +92,19 @@
     bypass = true; refire(el); bypass = false;   // send (masked payload if any, else the clean original)
   }
 
+  // Idempotency guard: if the composer already holds [[ALLY_…]] tokens, another Shield instance (or an
+  // earlier pass) already masked it — DON'T intercept, let the event send natively. Without this, two
+  // Shields loaded at once (e.g. a managed copy + a dev copy) each re-intercept the other's refire and
+  // ping-pong forever, freezing the send. The guard breaks that loop even if the other copy is a legacy
+  // build that lacks it: whichever handler has the guard lets the already-masked text through.
+  const alreadyMasked = (el) => TOKEN.test(getText(el));
+
   // Enter-to-send (capture phase, before the page handler).
   document.addEventListener('keydown', (e) => {
     if (bypass) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       const el = editable(); if (!el || getText(el).trim() === '') return;
+      if (alreadyMasked(el)) return;   // let the masked text send natively; no re-intercept
       e.preventDefault(); e.stopImmediatePropagation();
       intercept((node) => {
         node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -114,6 +122,7 @@
     const btn = e.target.closest ? e.target.closest(SEND_SEL) : null;
     if (!btn) return;
     const el = editable(); if (!el || getText(el).trim() === '') return;
+    if (alreadyMasked(el)) return;   // already masked by another instance; let the click submit natively
     e.preventDefault(); e.stopImmediatePropagation();
     intercept(() => btn.click());   // refire wrapped in bypass by intercept; re-entrant click is ignored
   }, true);

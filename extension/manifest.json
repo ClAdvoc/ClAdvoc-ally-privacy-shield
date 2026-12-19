@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Ally Privacy Shield",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Masks PII/PPI locally in the browser before text reaches an external AI. Self-contained, fail-closed, no send-as-is. Synthetic-only preview.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA57Q09TabswCawCAJz3ioUbMoT7VuFOyL/JBUqfyH1hxdNjJK8Dz7U7EdEUnhY2wzmMzX6Ls2aZbxVeJ9PQ9WJkLwMy63YSvM6bFYple51T1WDIDfNEOHeWfJTsu3zQEQ4LfKrABZSb4pwzA6mcgF/2YQZHLvNk94yJCcAEdWRQ/X5xVrqKsmT39Ok40W8nOPtPoODgJdcenxKmFpU7EDjiAjcq8B3tKr0ZcqKPF7lxsuz6OboX6pFc0b8of4RYKdUXLBsvFZj21BnqWRUdrHJesQN6O9QhaNDVLhyIiKHVaR4FBuczgt6Lyxc8iP/R/KsRKyjaczpP33sudzpW6wkQIDAQAB",
   "permissions": ["storage"],
