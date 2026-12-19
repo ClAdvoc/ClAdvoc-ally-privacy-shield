@@ -5,7 +5,7 @@
 //
 // Fail-closed (ADR-001): a Blocked result or any unexpected error returns {allow:false}. There is
 // no path that forwards the original text.
-import { sanitize, restoreText, Blocked } from './detector.js';
+import { sanitize, restoreText, scan, merge, Blocked } from './detector.js';
 
 const DEFAULTS = { provider: 'ChatGPT', mode: 'auto' };
 const MAP_PREFIX = 'map_';
@@ -50,10 +50,34 @@ async function mask(text) {
   }
 }
 
+// Ensure the offscreen OCR document exists (created once, lazily on the first image/scan).
+let offscreenCreating = null;
+async function ensureOffscreen() {
+  if (await chrome.offscreen.hasDocument()) return;
+  if (offscreenCreating) { await offscreenCreating; return; }
+  offscreenCreating = chrome.offscreen.createDocument({
+    url: 'offscreen.html',
+    reasons: ['WORKERS'],
+    justification: 'Local OCR (tesseract.js) to mask text in uploaded images, run off the page to respect the site CSP.',
+  });
+  try { await offscreenCreating; } finally { offscreenCreating = null; }
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (!msg || msg.type === 'ocr_run') return;        // 'ocr_run' is handled by the offscreen doc only
   (async () => {
     const s = await settings();
     if (msg.type === 'mode') return reply({ mode: s.mode });
+
+    if (msg.type === 'ocr') {                          // relay an OCR request to the offscreen document
+      try {
+        await ensureOffscreen();
+        const r = await chrome.runtime.sendMessage({ type: 'ocr_run', dataUrl: msg.dataUrl });
+        return reply(r || { ok: false, error: 'no_offscreen_reply' });
+      } catch (e) {
+        return reply({ ok: false, error: String(e) });  // fail closed: content treats as unverifiable
+      }
+    }
 
     if (msg.type === 'mask') {                              // auto (silent): prepare + release in one
       return reply(await mask(msg.text));
@@ -67,6 +91,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
       const c = await getCase(msg.caseId);
       if (!c || typeof c.candidate !== 'string') return reply({ allow: false, reason: 'no_case' });
       return reply({ allow: true, payload: c.candidate });
+    }
+    if (msg.type === 'pii_spans') {                         // image/scan redaction: PII char offsets only
+      // Used for OCR'd files. Returns WHERE the PII is in the OCR text (char ranges) so the content
+      // script can black out the matching word boxes on the image. Returns offsets, NEVER the original
+      // strings — the content script already holds that OCR text (the user's own doc), so this leaks
+      // nothing new, and the mapping stays in the worker. No case is stored: a redacted image carries
+      // no tokens, so there is nothing to restore inbound. Block-class hits (SSN, financial, ...) are
+      // returned as redaction spans too — on an image we black them out rather than hard-fail the send.
+      try {
+        const findings = scan(msg.text, []);
+        const spans = merge(findings, msg.text.length).map((s) => ({ start: s.start, end: s.end, kind: s.kind }));
+        return reply({ ok: true, spans, hadBlock: findings.some((f) => f.block) });
+      } catch (e) {
+        return reply({ ok: false });                        // fail closed: caller treats as unverifiable
+      }
     }
     if (msg.type === 'restore') {                           // inbound un-scrub of a reply (local only)
       const c = await getCase(msg.caseId);

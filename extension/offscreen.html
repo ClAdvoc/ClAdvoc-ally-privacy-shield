@@ -1,0 +1,10 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Ally Privacy Shield OCR</title></head>
+<body>
+<!-- Offscreen document: hosts the tesseract.js OCR worker in the EXTENSION origin (our own CSP with
+     wasm-unsafe-eval), so the OCR wasm never runs under the AI site's CSP. Driven by background.js. -->
+<script src="vendor/tesseract.min.js"></script>
+<script src="offscreen.js"></script>
+</body>
+</html>

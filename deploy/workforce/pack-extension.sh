@@ -20,9 +20,11 @@ fi
 [ -f "$KEY" ] || { echo "Missing signing key: $KEY (run deploy/workforce/extension-signing/keygen.mjs)"; exit 1; }
 [ -n "$CHROME" ] || { echo "No Chrome/Chromium found; pass its path as arg 1"; exit 1; }
 mkdir -p "$STAGE"
-for f in manifest.json background.js content.js detector.js options.html options.js; do
+for f in manifest.json background.js content.js detector.js options.html options.js offscreen.html offscreen.js; do
   cp "$SRC/$f" "$STAGE/$f"
 done
+# Bundled $0 engines for upload masking (pdf.js text+raster, tesseract.js OCR + eng model).
+cp -r "$SRC/vendor" "$STAGE/vendor"
 # Chromium writes <stage>.crx next to the staged dir.
 "$CHROME" --headless --no-sandbox --pack-extension="$STAGE" --pack-extension-key="$KEY" >/dev/null 2>&1 || \
   "$CHROME" --no-sandbox --pack-extension="$STAGE" --pack-extension-key="$KEY"
