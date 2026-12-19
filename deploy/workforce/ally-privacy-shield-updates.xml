@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Self-host update manifest for off-store force-install. Host this file AND the signed .crx on a
+     static HTTPS host (UPDATES_HOST); point the Chrome Enterprise policy's update_url here. Bump the
+     version here and in extension/manifest.json on each release, and re-pack. -->
+<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
+  <app appid='idhbaemgbapcapebnmemoaabcnhbooif'>
+    <updatecheck codebase='https://raw.githubusercontent.com/ClAdvoc/ClAdvoc-ally-privacy-shield/extension-dist/ally-privacy-shield-0.3.6.crx' version='0.3.6' />
+  </app>
+</gupdate>

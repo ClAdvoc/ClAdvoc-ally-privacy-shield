@@ -1,12 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Ally Privacy Shield",
-  "version": "0.2.0",
-  "description": "Masks PII/PPI through the local Ally Privacy Shield boundary before text reaches an external AI. Synthetic-only preview; fail-closed, no send-as-is.",
-  "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1:8765/*"],
+  "version": "0.3.6",
+  "description": "Masks PII/PPI locally in the browser before text OR uploaded files reach an external AI. Self-contained, fail-closed, no send-as-is. Synthetic-only preview.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA57Q09TabswCawCAJz3ioUbMoT7VuFOyL/JBUqfyH1hxdNjJK8Dz7U7EdEUnhY2wzmMzX6Ls2aZbxVeJ9PQ9WJkLwMy63YSvM6bFYple51T1WDIDfNEOHeWfJTsu3zQEQ4LfKrABZSb4pwzA6mcgF/2YQZHLvNk94yJCcAEdWRQ/X5xVrqKsmT39Ok40W8nOPtPoODgJdcenxKmFpU7EDjiAjcq8B3tKr0ZcqKPF7lxsuz6OboX6pFc0b8of4RYKdUXLBsvFZj21BnqWRUdrHJesQN6O9QhaNDVLhyIiKHVaR4FBuczgt6Lyxc8iP/R/KsRKyjaczpP33sudzpW6wkQIDAQAB",
+  "permissions": ["storage", "offscreen"],
   "background": { "service_worker": "background.js", "type": "module" },
   "options_ui": { "page": "options.html", "open_in_tab": true },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
   "content_scripts": [
     {
       "matches": [
@@ -15,8 +18,21 @@
         "https://claude.ai/*",
         "https://gemini.google.com/*"
       ],
-      "js": ["content.js"],
+      "js": ["vendor/fflate.min.js", "vendor/pdf.min.js", "content.js"],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "vendor/pdf.worker.min.js"
+      ],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
+      ]
     }
   ],
   "action": { "default_title": "Ally Privacy Shield (synthetic-only)" }

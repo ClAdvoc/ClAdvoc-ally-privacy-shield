@@ -60,12 +60,46 @@ REPLACES = {
     'ADDRESS': r'(?i)\b\d{1,6}[ \t]+(?:[A-Z0-9][A-Z0-9.\'-]*[ \t]+){1,6}(?:Avenue|Ave\.?|Street|St\.?|Road|Rd\.?|Drive|Dr\.?|Lane|Ln\.?|Court|Ct\.?|Boulevard|Blvd\.?|Way|Place|Pl\.?)\b',
 }
 LABELS = {
-    'CLAIM': r'(?i)\bclaim\s*(?:number|no\.?|#|id)[ \t]*[:#=]?[ \t]*([A-Z0-9][A-Z0-9/_-]{2,79})',
-    'POLICY': r'(?i)\bpolicy\s*(?:number|no\.?|#|id)[ \t]*[:#=]?[ \t]*([A-Z0-9][A-Z0-9/_-]{2,79})',
-    'MORTGAGE': r'(?i)\b(?:mortgage|loan)\s*(?:number|no\.?|#|id)[ \t]*[:#=]?[ \t]*([A-Z0-9][A-Z0-9/_-]{2,79})',
+    # Keyword (number/no/#/id) is OPTIONAL so bare "Claim MMIC-2025-0456" / "policy HO-88213"
+    # are caught; \b-anchored to avoid matching inside "claimant". The digit guard in scan()
+    # keeps prose ("claim was denied", "policy limit") from being consumed.
+    'CLAIM': r'(?i)\bclaim\b[ \t]*(?:number|no\.?|#|id)?[ \t]*[:#=]?[ \t]*([A-Z0-9][A-Z0-9/_-]{2,79})',
+    'POLICY': r'(?i)\bpolicy\b[ \t]*(?:number|no\.?|#|id)?[ \t]*[:#=]?[ \t]*([A-Z0-9][A-Z0-9/_-]{2,79})',
+    'MORTGAGE': r'(?i)\b(?:mortgage|loan)\b[ \t]*(?:number|no\.?|#|id)?[ \t]*[:#=]?[ \t]*([A-Z0-9][A-Z0-9/_-]{2,79})',
+    # Date of birth only (anchored) — never "date of loss", which is a preserved control fact.
+    'IDENTIFIER': r'(?i)\b(?:date\s+of\s+birth|d\.?o\.?b\.?|birth\s*date|born(?:\s+on)?)\b[ \t:=#]*((?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4})|(?:\d{4}-\d{2}-\d{2}))',
     'PERSON': r'(?im)\b(?:policyholder|insured|claimant|customer)(?:\s+name)?[ \t]*:[ \t]*([^\r\n;,.]{2,100})',
     'ADDRESS': r'(?im)\b(?:property|mailing|loss|street)\s+address[ \t]*:[ \t]*([^\r\n;]{3,200})',
 }
+# US state abbreviations, for a City/State[/ZIP] locality that is not attached to a street number.
+_STATE = (r'(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|'
+          r'NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)')
+# "City, ST [ZIP]" (comma form, always), "City ST ZIP" (zip present), or "City ST" followed by
+# clause-ending punctuation/end. The last branch needs punctuation so a capitalized word + a word
+# that happens to equal a state code mid-sentence ("Go OR stay") is NOT masked.
+CITYSTATE = re.compile(
+    r'\b[A-Z][a-z]+(?:[ \t][A-Z][a-z]+){0,2}'
+    r'(?:'
+    r',[ \t]+' + _STATE + r'\b(?:[ \t]+\d{5}(?:-\d{4})?)?'
+    r'|[ \t]+' + _STATE + r'\b[ \t]+\d{5}(?:-\d{4})?'
+    r'|[ \t]+' + _STATE + r'\b(?=[.,;:)\]]|$|\n)'
+    r')')
+
+# Overprotective-by-design extra identifiers (data stays local; a false mask only costs the AI a
+# little context, never data). Standalone shapes:
+EXTRA_REPLACE = [
+    ('IDENTIFIER', r'\b[A-HJ-NPR-Z0-9]{17}\b'),                                  # VIN (no I/O/Q)
+    ('IDENTIFIER', r'\b\d{2}-\d{7}\b'),                                          # EIN / TIN
+    ('IDENTIFIER', r'\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'),  # IPv4
+    ('ADDRESS',    r'\b\d{5}-\d{4}\b'),                                          # ZIP+4 (unambiguous)
+]
+# Keyword-anchored IDs common to insurance/public-adjusting (digit-guarded in scan so a bare word
+# like "certificate of occupancy" is not consumed):
+EXTRA_LABEL = [
+    ('IDENTIFIER', r'(?i)\b(?:npn|npi|producer(?:\s+license)?|agent\s+license|license|lic|'
+                   r'certificate|cert|member(?:\s+id)?|subscriber|group|parcel|apn|ein|tin|fein|'
+                   r'tax\s*id)\b[ \t]*(?:number|no\.?|#|id)?[ \t]*[:#=]?[ \t]*([A-Z0-9][A-Z0-9/_-]{3,79})'),
+]
 
 class RulesDetector:
     def scan(self, text, known):
@@ -78,6 +112,18 @@ class RulesDetector:
             for m in re.finditer(pattern,text):
                 # ID labels should have a digit, otherwise avoid consuming prose.
                 if kind in ('CLAIM','POLICY','MORTGAGE') and not any(c.isdigit() for c in m[1]): continue
+                end=m.start(1)+len(m[1].rstrip())
+                if end>m.start(1): spans.append(Span(m.start(1),end,kind))
+        # City/State[/ZIP] locality not attached to a street number (blind-path coverage).
+        for m in CITYSTATE.finditer(text):
+            spans.append(Span(m.start(),m.end(),'ADDRESS'))
+        # Extra standalone identifiers (VIN, EIN/TIN, IPv4, ZIP+4).
+        for kind, pat in EXTRA_REPLACE:
+            spans.extend(Span(m.start(),m.end(),kind) for m in re.finditer(pat,text))
+        # Keyword-anchored IDs; require a digit in the captured value to avoid consuming prose.
+        for kind, pat in EXTRA_LABEL:
+            for m in re.finditer(pat,text):
+                if not any(c.isdigit() for c in m[1]): continue
                 end=m.start(1)+len(m[1].rstrip())
                 if end>m.start(1): spans.append(Span(m.start(1),end,kind))
         # Declared-identity masking (primary production path): match each known value

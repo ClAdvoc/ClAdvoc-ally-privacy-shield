@@ -7,3 +7,6 @@ __pycache__/
 .env
 preview-vault/
 models/
+dist/
+*.pem
+deploy/workforce/extension-signing/ally-shield.pem

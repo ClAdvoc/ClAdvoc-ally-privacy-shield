@@ -52,7 +52,7 @@ class LocalBoundary:
             await send(msg)
         async def reject(status,code): await JSONResponse({'detail':code},status_code=status)(scope,receive,secure_send)
         if any(sum(k==name for k,v in scope['headers'])>1 for name in (b'host',b'origin',b'authorization',b'content-type',b'content-length')): return await reject(400,'DUPLICATE_HEADER')
-        if host!=self.host or (origin and origin!='http://'+self.host): return await reject(403,'LOCAL_BOUNDARY')
+        if host!=self.host or (origin and origin!='http://'+self.host and not origin.startswith('chrome-extension://')): return await reject(403,'LOCAL_BOUNDARY')
         if scope['method'] in ('POST','PUT','PATCH'):
             if headers.get(b'content-type',b'').split(b';')[0].strip().lower()!=b'application/json': return await reject(415,'JSON_ONLY_NO_UPLOADS')
             if headers.get(b'content-encoding',b'identity').lower()!=b'identity': return await reject(415,'ENCODING_NOT_SUPPORTED')

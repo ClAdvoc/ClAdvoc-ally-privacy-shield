@@ -27,6 +27,18 @@ Experimental venv packages not in either file (playwright, onnxruntime, huggingf
 | typing-inspection | 0.4.5 | MIT |
 | uvicorn | 0.48.0 | BSD-3-Clause |
 
+## Browser extension — bundled vendor libraries (shipped in the CRX)
+
+These are bundled under `extension/vendor/` and run entirely in the browser (no network fetch). All permissive.
+
+| Package | Version | License |
+|---|---|---|
+| pdfjs-dist (pdf.js) | 3.32.2 | Apache-2.0 |
+| tesseract.js | 5.1.1 | Apache-2.0 |
+| tesseract.js-core | 5.1.1 | Apache-2.0 |
+| tessdata_fast eng.traineddata | 4.1.0 | Apache-2.0 |
+| fflate | 0.8.2 | MIT |
+
 ## Dev / test only (not shipped at runtime)
 
 | Package | Version | License |

@@ -53,3 +53,30 @@ export async function release(fetchImpl, { base, token, caseId, reviewId }) {
     return blocked('boundary_unreachable');
   }
 }
+
+// SILENT auto-mask: prepare + immediately release in one call, no human step. Used in auto mode.
+// Still fail-closed: any failure returns {allow:false} — the caller must never send the raw text.
+// Returns {allow:true, payload, caseId, counts} on success; the masked `payload` is the ONLY string
+// the caller may forward. `counts` lets the caller show a non-blocking "masked N items" toast.
+export async function autoMask(fetchImpl, { base, token, text, provider = 'ChatGPT', identifiers = [] }) {
+  const g = await gate(fetchImpl, { base, token, text, provider, identifiers });
+  if (!g.review) return g;                                   // already {allow:false, reason}
+  const r = await release(fetchImpl, { base, token, caseId: g.caseId, reviewId: g.reviewId });
+  if (!r.allow) return r;
+  return { allow: true, payload: r.payload, caseId: g.caseId, counts: g.counts };
+}
+
+// Inbound un-scrub: turn the provider's reply (which contains the opaque [[ALLY_…]] tokens) back into
+// the real values, locally, for a given case. Resolution is server-side and local-only; tokens that
+// don't belong to this case are left untouched. Returns {ok:true, text} or {ok:false, reason}.
+export async function restore(fetchImpl, { base, token, caseId, text }) {
+  try {
+    const res = await post(fetchImpl, base, token, `/api/v1/cases/${caseId}/restore`, { text });
+    if (res.status !== 200) return { ok: false, reason: 'restore_failed_' + res.status };
+    const r = await res.json();
+    if (typeof r.restored !== 'string') return { ok: false, reason: 'unexpected_restore' };
+    return { ok: true, text: r.restored };
+  } catch (_e) {
+    return { ok: false, reason: 'boundary_unreachable' };
+  }
+}

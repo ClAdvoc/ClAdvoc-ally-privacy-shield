@@ -347,6 +347,76 @@
           }
         }
       ]
+    },
+    {
+      "type": "library",
+      "name": "pdfjs-dist",
+      "version": "3.32.2",
+      "scope": "required",
+      "description": "Bundled in the browser extension (extension/vendor/pdf.min.js, pdf.worker.min.js) for PDF text extraction and rasterization.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tesseract.js",
+      "version": "5.1.1",
+      "scope": "required",
+      "description": "Bundled in the browser extension (extension/vendor/tesseract.min.js, tess-worker.min.js) for in-browser OCR of images and scanned PDFs.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tesseract.js-core",
+      "version": "5.1.1",
+      "scope": "required",
+      "description": "Bundled WASM OCR core (extension/vendor/core/*), paired with tesseract.js 5.1.1.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "name": "tesseract-ocr tessdata_fast (eng)",
+      "version": "4.1.0",
+      "scope": "required",
+      "description": "Bundled English OCR model data (extension/vendor/lang/eng.traineddata.gz) from the tessdata_fast corpus.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "fflate",
+      "version": "0.8.2",
+      "scope": "required",
+      "description": "Bundled in the browser extension (extension/vendor/fflate.min.js) for in-browser unzip/zip of Office (docx/xlsx/pptx) and ZIP uploads; sync API only (no worker/wasm).",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ]
     }
   ]
 }
