@@ -152,6 +152,9 @@
   const isTextFile = (f) => (f.type && (f.type.startsWith('text/') || f.type === 'application/json')) || TEXT_RX.test(f.name || '');
   const isPdfFile = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
   const isImageFile = (f) => (f.type && f.type.startsWith('image/')) || IMG_RX.test(f.name || '');
+  const OFFICE_RX = /\.(docx|xlsx|pptx|docm|xlsm|pptm)$/i;
+  const isOfficeFile = (f) => OFFICE_RX.test(f.name || '');
+  const isZipFile = (f) => /\.zip$/i.test(f.name || '') || f.type === 'application/zip' || f.type === 'application/x-zip-compressed';
   const totalCount = (counts) => Object.values(counts || {}).reduce((a, b) => a + b, 0);
   const fileInput = () => document.querySelector('input[type="file"]');
 
@@ -255,9 +258,76 @@
     return c;
   }
 
+  const td = new TextDecoder();
+  const decodeEntities = (s) => s.replace(/&(amp|lt|gt|quot|apos|#39|#x27);/g, (_, e) =>
+    ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", '#x27': "'" }[e] || _));
+
+  // Pull human-visible text from an already-unzipped OOXML file. Run text: <w:t> (Word), <a:t>
+  // (PowerPoint), <t> (Excel sharedStrings / inline). Author/title fields: docProps/core.xml. We
+  // concatenate ALL of it and mask as ONE blob, so a name split across runs is still caught.
+  function extractOfficeText(files) {
+    const RUN = /<(?:w:t|a:t|t)(?:\s[^>]*)?>([^<]*)<\/(?:w:t|a:t|t)>/g;
+    const META = /<(?:dc:creator|dc:title|dc:subject|cp:lastModifiedBy|dc:description)(?:\s[^>]*)?>([^<]*)<\//g;
+    const out = [];
+    for (const path in files) {
+      if (!/\.xml$/i.test(path) || !/^(word\/|ppt\/|xl\/|docProps\/)/i.test(path)) continue;
+      const xml = td.decode(files[path]);
+      let m;
+      while ((m = RUN.exec(xml))) out.push(decodeEntities(m[1]));
+      if (/docProps\//i.test(path)) while ((m = META.exec(xml))) out.push(decodeEntities(m[1]));
+    }
+    return out.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  // Office (docx/xlsx/pptx) = a zip of XML + media. Mask the text to a .txt AND OCR-redact every
+  // embedded image (they carry PII too). Fail closed if the zip won't open or an image won't verify.
+  async function processOffice(f) {
+    let files;
+    try { files = fflate.unzipSync(new Uint8Array(await f.arrayBuffer())); }
+    catch (e) { return { name: f.name, status: 'blocked', note: 'Office file unreadable — not sent', count: 0 }; }
+    const maskedName = await maskFilename(f.name || 'document');
+    const r = await ask({ type: 'mask', text: extractOfficeText(files) });
+    if (!r.allow) return { name: f.name, status: 'blocked', note: 'blocked (' + r.reason + ')', count: 0 };
+    let count = totalCount(r.counts);
+    if (count > 0 && r.caseId) caseIds.push(r.caseId);
+    const masked = [new File([r.payload], maskedName.replace(/\.[^.]*$/, '') + '.txt', { type: 'text/plain' })];
+    const canvases = []; let imgIdx = 0;
+    for (const p in files) {
+      if (!/\/media\//i.test(p) || !IMG_RX.test(p) || !files[p].length) continue;
+      const c = await fileToCanvas(new File([files[p]], p.split('/').pop(), {}));
+      const n = await redactCanvas(c);
+      if (n < 0) return { name: f.name, status: 'blocked', note: 'OCR could not verify an embedded image — not sent', count: 0 };
+      masked.push(new File([await canvasToBlob(c, 'image/png')], maskedName.replace(/\.[^.]*$/, '') + '-img' + (++imgIdx) + '.png', { type: 'image/png' }));
+      canvases.push(c); count += n;
+    }
+    return { name: f.name, status: canvases.length ? 'ocr' : 'ready', kind: 'office', count, maskedFiles: masked, canvases,
+      note: 'Office → masked text' + (imgIdx ? ' + ' + imgIdx + ' redacted image(s)' : '') + ' (layout dropped)' };
+  }
+
+  // Zip = recurse every entry back through processFile (text/pdf/image/office/nested-zip). Depth- and
+  // count-guarded against zip bombs. Entries that can't be verified are dropped; the rest still send.
+  async function processZip(f, depth) {
+    let files;
+    try { files = fflate.unzipSync(new Uint8Array(await f.arrayBuffer())); }
+    catch (e) { return { name: f.name, status: 'blocked', note: 'zip unreadable — not sent', count: 0 }; }
+    const names = Object.keys(files).filter((p) => !p.endsWith('/') && files[p].length);
+    if (names.length > 60) return { name: f.name, status: 'blocked', note: 'zip has too many files to verify safely — not sent', count: 0 };
+    const masked = []; const canvases = []; let count = 0; let dropped = 0;
+    for (const p of names) {
+      const d = await processFile(new File([files[p]], p.split('/').pop(), {}), depth + 1);
+      if (d.status === 'blocked') { dropped++; continue; }
+      for (const mf of (d.maskedFiles || [])) masked.push(mf);
+      for (const c of (d.canvases || [])) canvases.push(c);
+      count += d.count || 0;
+    }
+    if (!masked.length) return { name: f.name, status: 'blocked', note: 'nothing in the zip could be masked — not sent', count: 0 };
+    return { name: f.name, status: canvases.length ? 'ocr' : 'ready', kind: 'zip', count, maskedFiles: masked, canvases,
+      note: masked.length + ' file(s) masked' + (dropped ? ' · ' + dropped + ' unsupported dropped' : '') };
+  }
+
   // Inspect one file -> descriptor. status: 'ready' (reliably masked, will send), 'ocr' (best-effort,
   // needs confirm, will send redacted), 'blocked' (can't verify -> will NOT send).
-  async function processFile(f) {
+  async function processFile(f, depth = 0) {
     const maskedName = await maskFilename(f.name || 'document');
 
     if (isTextFile(f)) {
@@ -302,8 +372,15 @@
       return { name: f.name, status: 'ocr', kind: 'image', count: n, maskedFiles: [out], canvases: [canvas], note: 'image OCR → redacted' };
     }
 
-    // zip / docx / xlsx / anything else: we can't crack it open safely in-page yet -> fail closed.
-    return { name: f.name, status: 'blocked', note: 'type not supported yet (zip/Office) — not sent', count: 0 };
+    if (isOfficeFile(f)) return await processOffice(f);
+
+    if (isZipFile(f)) {
+      if (depth >= 2) return { name: f.name, status: 'blocked', note: 'zip nested too deep — not sent', count: 0 };
+      return await processZip(f, depth);
+    }
+
+    // anything else we can't crack open safely in-page -> fail closed.
+    return { name: f.name, status: 'blocked', note: 'type not supported — not sent', count: 0 };
   }
 
   // One confirm panel for the whole attach. Shows every file + what was found; image/scan files show
