@@ -20,22 +20,21 @@ requests of its own; the token->real mapping stays in the browser profile for in
 
 - Google Workspace with Chrome Enterprise Core (free tier is sufficient — no paid add-on; holds $0).
 - Admin access to admin.google.com for the target OU.
-- A **public** GitHub repo to serve the two distribution files anonymously (Chrome's force-install
-  fetches them with no login, so they cannot sit in a private repo). $0. Source repo stays private;
-  the extension is client-side code, so nothing secret is exposed. Recommended: a dedicated public
-  repo `ClAdvoc/ally-shield-dist`, served via a GitHub **Release** (asset URLs are anonymous for a
-  public repo). The policy + update XML are already wired to
-  `https://github.com/ClAdvoc/ally-shield-dist/releases/latest/download/...`.
+- The two distribution files are served from a GitHub **Release** on the already-public repo
+  `ClAdvoc/ClAdvoc-ally-privacy-shield` — Chrome's force-install fetches them anonymously, and a
+  public repo's release assets need no login ($0, no extra repo). The policy + update XML are wired to
+  `https://github.com/ClAdvoc/ClAdvoc-ally-privacy-shield/releases/latest/download/...`. (The release
+  `v0.3.0` with both assets is published by automation; see below.)
 
 ## Build + host the extension (owner / engineer, one time)
 
 1. `node deploy/workforce/extension-signing/keygen.mjs` — once, if the key does not exist yet.
    (Already run; `extension-id.txt` + `manifest-key.b64` are committed, the private key is not.)
 2. `deploy/workforce/pack-extension.sh` — produces `dist/ally-privacy-shield-0.3.0.crx`.
-3. Create a **public** repo `ClAdvoc/ally-shield-dist`. Publish a Release tagged `v0.3.0` and upload
-   both files as assets: `ally-privacy-shield-0.3.0.crx` and `ally-privacy-shield-updates.xml`. No
-   URL edits needed — the policy already points at `.../releases/latest/download/...`. (To update
-   later, bump the version and publish a new release with the new assets.)
+3. Publish a GitHub Release tagged `v0.3.0` on `ClAdvoc/ClAdvoc-ally-privacy-shield` with both assets:
+   `ally-privacy-shield-0.3.0.crx` and `ally-privacy-shield-updates.xml`. No URL edits — the policy
+   already points at `.../releases/latest/download/...`. (To update later, bump the version and
+   publish a new release with the new assets.)
 
 ## Deploy (test OU first)
 
