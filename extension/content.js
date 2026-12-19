@@ -104,6 +104,22 @@
     }
   }, true);
 
+  // Click-to-send: the composer also submits via the send button, not only Enter. Hook it too, or the
+  // button path forwards the ORIGINAL text unmasked (fail-OPEN). aria-label*="send" covers ChatGPT
+  // "Send prompt", Claude "Send message", Gemini "Send"; data-testid/id cover ChatGPT's icon button.
+  const SEND_SEL = '[data-testid="send-button"],#composer-submit-button,'
+    + 'button[aria-label*="send" i],button.send-button,.send-button button,button[data-testid="composer-send-button"]';
+  document.addEventListener('click', (e) => {
+    if (bypass) return;
+    const btn = e.target.closest ? e.target.closest(SEND_SEL) : null;
+    if (!btn) return;
+    const el = editable(); if (!el || getText(el).trim() === '') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    intercept(() => btn.click());   // refire wrapped in bypass by intercept; re-entrant click is ignored
+  }, true);
+  // ponytail: handles click-submit. A provider that submits on pointerdown/mousedown would need that
+  // event added here the same way.
+
   // ---- inbound un-scrub: restore tokens in the visible conversation ----
   let timer = null;
   const pending = new WeakSet();   // text nodes already queued, so we don't loop on our own edits
