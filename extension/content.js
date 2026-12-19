@@ -147,13 +147,20 @@
   }
 
   async function restoreNode(node) {
-    const original = node.nodeValue;
-    for (let i = caseIds.length - 1; i >= 0 && i >= caseIds.length - 8; i--) {
-      const r = await ask({ type: 'restore', caseId: caseIds[i], text: node.nodeValue });
-      if (r && r.ok && r.text !== node.nodeValue) { node.nodeValue = r.text; }
-      if (!TOKEN.test(node.nodeValue)) break;   // all tokens resolved
+    try {
+      for (let i = caseIds.length - 1; i >= 0 && i >= caseIds.length - 8; i--) {
+        const r = await ask({ type: 'restore', caseId: caseIds[i], text: node.nodeValue });
+        if (r && r.ok && r.text !== node.nodeValue) { node.nodeValue = r.text; }
+        if (!TOKEN.test(node.nodeValue)) break;   // all tokens resolved
+      }
+    } finally {
+      // Always release the in-flight guard. A streamed reply mutates the node WHILE this restore is
+      // awaiting, so the node can finish still holding a token; if we only released on "unchanged" it
+      // would stay in `pending` forever and every later sweep would skip it (tokens stuck on screen).
+      // Releasing here lets the next sweep re-check it; a fully-restored node has no token left, so it
+      // simply isn't re-selected — no loop.
+      pending.delete(node);
     }
-    if (node.nodeValue === original) pending.delete(node);   // couldn't resolve; let a later pass retry
   }
 
   function sweep() {
