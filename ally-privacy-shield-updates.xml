@@ -4,6 +4,6 @@
      version here and in extension/manifest.json on each release, and re-pack. -->
 <gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
   <app appid='idhbaemgbapcapebnmemoaabcnhbooif'>
-    <updatecheck codebase='https://raw.githubusercontent.com/ClAdvoc/ClAdvoc-ally-privacy-shield/extension-dist/ally-privacy-shield-0.3.4.crx' version='0.3.4' />
+    <updatecheck codebase='https://raw.githubusercontent.com/ClAdvoc/ClAdvoc-ally-privacy-shield/extension-dist/ally-privacy-shield-0.3.5.crx' version='0.3.5' />
   </app>
 </gupdate>
