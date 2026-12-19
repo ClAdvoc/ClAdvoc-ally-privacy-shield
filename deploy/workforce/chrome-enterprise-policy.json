@@ -1,27 +1,24 @@
 {
-  "_README": "Chrome Enterprise managed-policy TEMPLATE for Ally Privacy Shield Workforce. Synthetic-only until the owner clears the production gate. Applying any of this to a live Chrome Enterprise / Google Workspace OU is an owner gate (company-wide config change). The in-page capture extension is not yet built; the ExtensionInstallForcelist / ExtensionSettings entries use the placeholder PENDING_EXTENSION_ID and MUST NOT be applied until a real signed extension ID exists. The browser-hardening keys below are safe, reversible per-OU settings that support the local-boundary model and weaken no security control.",
+  "_README": "Chrome Enterprise managed-policy TEMPLATE for Ally Privacy Shield Workforce (Option A: self-contained extension, no local engine). SYNTHETIC-ONLY until the owner clears the production gate. Applying any of this to a live Chrome Enterprise / Google Workspace OU is an owner gate (company-wide config change). Replace UPDATES_HOST with the owner's static HTTPS host that serves ally-privacy-shield-updates.xml + the signed .crx (e.g. a GitHub Pages site or release asset; $0). The extension masks PII locally in the browser before any provider submission; it reaches no server, so there is no boundary URL to allowlist.",
 
-  "_editions": "Workforce. Pairs with deploy/workforce/GOOGLE_ADMIN_RUNBOOK.md.",
+  "_editions": "Workforce. Pairs with deploy/workforce/GOOGLE_ADMIN_RUNBOOK.md. Extension ID is fixed by the committed public key in extension/manifest.json (signing key under deploy/workforce/extension-signing/; private key NOT committed).",
 
   "ExtensionInstallForcelist": [
-    "PENDING_EXTENSION_ID;https://clients2.google.com/service/update2/crx"
+    "idhbaemgbapcapebnmemoaabcnhbooif;https://UPDATES_HOST/ally-privacy-shield-updates.xml"
   ],
 
   "ExtensionSettings": {
-    "PENDING_EXTENSION_ID": {
+    "idhbaemgbapcapebnmemoaabcnhbooif": {
       "installation_mode": "force_installed",
+      "update_url": "https://UPDATES_HOST/ally-privacy-shield-updates.xml",
       "toolbar_pin": "force_pinned",
-      "_note": "Routes composed text through the local boundary at http://127.0.0.1:8765 before any provider submission. No send-as-is, no user disable. Replace PENDING_EXTENSION_ID only with a signed, reviewed extension ID (owner gate)."
+      "_note": "force_installed => the user cannot remove or disable it (no send-as-is, no user-disable egress toggle). Masking is in-page and local; the extension makes no network requests."
     }
   },
-
-  "URLAllowlist": [
-    "http://127.0.0.1:8765"
-  ],
 
   "DeveloperToolsAvailability": 2,
   "IncognitoModeAvailability": 1,
   "BrowserGuestModeEnabled": false,
   "SyncDisabled": true,
-  "_hardening_note": "DeveloperToolsAvailability=2 disallows dev tools on force-installed extensions; IncognitoModeAvailability=1 disables incognito (prevents an unmanaged capture bypass); guest mode and profile sync off. All reversible per-OU. None intercept TLS, install a root CA, or disable AV/Gatekeeper."
+  "_hardening_note": "DeveloperToolsAvailability=2 disallows dev tools on force-installed extensions (stops tampering with the masker); IncognitoModeAvailability=1 disables incognito (prevents an unmanaged-profile capture bypass); guest mode and profile sync off. All reversible per-OU. None intercept TLS, install a root CA, or disable AV/Gatekeeper."
 }
